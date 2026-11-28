@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor
+import re
 from typing import Dict, List
 
 import openai
@@ -229,7 +229,7 @@ async def process_gist(channel_id: str, client):
 
         logger.info(f"Processing summary for channel {channel_id}")
 
-        current_summary = generate_chunk_summary(chunks[0])
+        current_summary = await asyncio.to_thread(generate_chunk_summary, chunks[0])
 
         forward_text = ""
         if last_bot_ts:
@@ -253,7 +253,9 @@ async def process_gist(channel_id: str, client):
 
         for chunk in chunks[1:]:
             logger.info(current_summary)
-            current_summary = generate_chunk_summary(chunk, current_summary)
+            current_summary = await asyncio.to_thread(
+                generate_chunk_summary, chunk, current_summary
+            )
             await client.chat_postMessage(
                 channel=channel_id,
                 thread_ts=thread_ts,
