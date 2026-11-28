@@ -163,11 +163,7 @@ def generate_chunk_summary(chunk: str, previous_summary: str = "") -> str:
     try:
         context = ""
         if previous_summary:
-            context = f"This na continuation of:\n{previous_summary}\n\nMake the new gist flow from the previous one."
-        else:
-            context = (
-                "This is a continuation of the gist. Let it flow like one story."
-            )
+            context = f"- This na continuation of:\n{previous_summary}\n\nMake the new gist flow from the previous one.\n"
 
         response = openai_client.chat.completions.create(
             model="llama-3.1-8b-instant",
@@ -185,7 +181,7 @@ def generate_chunk_summary(chunk: str, previous_summary: str = "") -> str:
                         # "- Add funny Nigerian expressions and reactions\n"
                         "- Make it funny but still pass the message\n"
                         "- No need to mention time stamps\n"
-                        f"- {context}\n"
+                        f"{context}"
                     ),
                 },
                 {"role": "user", "content": f"Tell me wetin happen:\n{chunk}"},
