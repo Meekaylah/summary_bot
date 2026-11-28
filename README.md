@@ -14,17 +14,18 @@ Type a slash command in a channel and the bot reads the messages posted since it
 For either command:
 
 - The person who ran it gets a private confirmation that the request was received.
+- Thread replies are included, placed directly after the message they reply to.
 - The summary is posted as a normal channel message. If there is an earlier summary, the new one starts with a link back to it.
 - Long conversations are split into chunks of roughly 5,000 tokens. The first chunk's summary is the channel message; each later chunk is summarised with the previous summary as context and posted as a reply in that message's thread.
-- If there is nothing new, the bot says so instead of calling the model.
+- If there is nothing new, the bot tells the requester privately instead of calling the model. Errors are also reported privately to the requester.
 - Only one summary runs per channel at a time. A second request while one is in progress gets a private "still processing" message.
 
 ## How it works
 
 - **Slash command.** Slack delivers `/gist` or `/summarize` over a Socket Mode WebSocket, so the bot needs no public URL. The handler acknowledges straight away and starts the work as a background `asyncio` task.
-- **Fetch history.** The bot finds its own most recent message in the channel (`conversations.history`, up to 1,000 messages), then fetches everything from that point on and removes its own messages.
-- **Format.** User IDs are resolved to display names with `users.info` (cached in memory), and the messages become a plain `name: text` transcript, split into chunks.
-- **Prompt the model.** Each chunk is sent to `llama-3.1-8b-instant` on Groq through the OpenAI Python SDK pointed at Groq's OpenAI-compatible endpoint (temperature 0.7, 30-second timeout, up to 3 retries).
+- **Fetch history.** The bot finds its own most recent message in the channel (`conversations.history`, looking at up to 1,000 messages), then pages through everything from that point on, 200 messages at a time up to a cap of 1,000. Replies for each thread are fetched concurrently with `conversations.replies`, and the bot's own messages are removed.
+- **Format.** User IDs, both authors and @mentions inside messages, are resolved to display names with `users.info` (cached in memory), and the messages become a plain `name: text` transcript, split into chunks.
+- **Prompt the model.** Each chunk is sent to `llama-3.1-8b-instant` on Groq through the OpenAI Python SDK pointed at Groq's OpenAI-compatible endpoint (temperature 0.7, 30-second timeout, up to 3 retries). The call runs in a worker thread so the bot keeps responding to other commands while it waits.
 - **Post the summary.** The result is posted with `chat.postMessage`, with a permalink to the previous summary from `chat.getPermalink`.
 
 ## Built with
@@ -85,9 +86,9 @@ The bot stays connected for as long as the process runs.
 
 ## Limitations and what I'd improve
 
-- **Two known bugs in the current commit.** The message that posts the summary refers to a variable that was renamed (`first_summary`, now `current_summary`), so a request with new messages currently ends in the bot's generic error message. Thread replies are fetched but then discarded by a type check that Slack's response object never passes, so only top-level messages reach the model. Both are small fixes, and I would add tests around `process_gist` so regressions like these are caught.
-- **"Since my last post" is a fragile marker, and history is a single page.** The starting point is the bot's most recent message of any kind, including its "nothing new" and error messages, so a failed run can cause earlier messages to be skipped next time. Each history call asks for at most 1,000 messages with no pagination, so a very busy channel is truncated. I would store the last summarised timestamp per channel and page through history.
-- **The model call blocks, and failures are hidden.** The Groq request is synchronous inside an async app, so the whole bot pauses while a summary is generated. There is no handling for Slack rate limits, and a failed history fetch is reported as "nothing new" rather than as an error. I would move the call to the async client, add retry with backoff for Slack, and give users accurate error messages.
+- **No automated tests.** An earlier version shipped with a renamed variable that broke posting and a type check that silently dropped thread replies; both went unnoticed because nothing exercised the code. I would add tests around message fetching, chunking and `process_gist` with a mocked Slack client.
+- **The starting point is inferred, and history is capped.** The bot works out where to start by finding its own most recent message among the channel's latest 1,000, and nothing is stored between runs. At most 1,000 messages are summarised per request; if more are waiting, the oldest are left out. I would store the last summarised timestamp per channel and raise or remove the cap.
+- **No handling for Slack rate limits, and state is in memory.** Thread replies are all requested at once with no backoff, and a thread whose fetch fails is skipped without telling the user. The "one summary per channel" guard and the name cache live in the process, so the bot can only run as a single instance. I would add retry with backoff and move the Groq call to the SDK's async client.
 
 ## Credits
 
