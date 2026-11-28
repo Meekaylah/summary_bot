@@ -104,7 +104,7 @@ def chunk_messages(formatted_messages: str) -> List[str]:
     for message in messages:
         message_size = len(message) // 4
 
-        if current_size + message_size > CHUNK_SIZE:
+        if current_chunk and current_size + message_size > CHUNK_SIZE:
             chunks.append("\n".join(current_chunk))
             current_chunk = [message]
             current_size = message_size
