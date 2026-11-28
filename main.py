@@ -187,7 +187,7 @@ def generate_chunk_summary(chunk: str, previous_summary: str = "") -> str:
         )
         return response.choices[0].message.content
     except Exception as e:
-        logger.error(f"Summary generation error for chunk {chunk}: {e}")
+        logger.error(f"Summary generation error: {e}")
         return "I am tired! Try again later."
 
 
