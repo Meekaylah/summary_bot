@@ -32,6 +32,7 @@ openai_client = openai.OpenAI(
 
 USER_CACHE: Dict[str, str] = {}
 ONGOING_GISTS: Dict[str, asyncio.Task] = {}
+MENTION = re.compile(r"<@([UW][A-Z0-9]+)(?:\|[^>]*)?>")
 CHUNK_SIZE = 5000
 MAX_MESSAGES = 1000
 
@@ -137,6 +138,12 @@ async def format_messages(messages: List[Dict], client) -> str:
                 get_user_display_name(client, user_id)
             )
 
+        for mentioned in MENTION.findall(msg.get("text", "")):
+            if mentioned not in user_tasks:
+                user_tasks[mentioned] = asyncio.create_task(
+                    get_user_display_name(client, mentioned)
+                )
+
     await asyncio.gather(*user_tasks.values())
 
     for msg in messages:
@@ -150,7 +157,11 @@ async def format_messages(messages: List[Dict], client) -> str:
                 "thread_ts" in msg and msg["thread_ts"] != msg["ts"]
             )
             prefix = "  └ " if is_thread_reply else ""
-            formatted.append(f"{prefix}{username}: {msg.get('text', '')}")
+            text = MENTION.sub(
+                lambda m: "@" + (USER_CACHE.get(m.group(1)) or "Unknown User"),
+                msg.get("text", ""),
+            )
+            formatted.append(f"{prefix}{username}: {text}")
 
         except Exception as e:
             logger.error(f"Error formatting message: {e}")
