@@ -187,7 +187,7 @@ def generate_chunk_summary(chunk: str, previous_summary: str = "") -> str:
         )
         return response.choices[0].message.content
     except Exception as e:
-        logger.error(f"Summary generation error for chunk {chunk_number}: {e}")
+        logger.error(f"Summary generation error for chunk {chunk}: {e}")
         return "I am tired! Try again later."
 
 
@@ -240,7 +240,7 @@ async def process_gist(channel_id: str, client):
 
         initial_message = await client.chat_postMessage(
             channel=channel_id,
-            text=f"{forward_text}Let's continue from where we stop!:\n\n{first_summary}",
+            text=f"{forward_text}Let's continue from where we stop!:\n\n{current_summary}",
         )
         thread_ts = initial_message["ts"]
 
