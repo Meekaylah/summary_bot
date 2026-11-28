@@ -92,4 +92,4 @@ The bot stays connected for as long as the process runs.
 
 ## Credits
 
-Built with [ThePrimeJnr](https://github.com/ThePrimeJnr).
+Built with [sshdopey](https://github.com/sshdopey).
