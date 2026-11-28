@@ -1,6 +1,6 @@
 # Summary Bot
 
-A Slack bot that summarises what has happened in a channel since its last summary, using a Llama model served by Groq.
+A Slack bot that summarises what has happened in a channel since its last summary in Nigerian Pidgin, using a Llama model served by Groq.
 
 ## What it does
 
