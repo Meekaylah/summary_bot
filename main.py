@@ -33,6 +33,7 @@ openai_client = openai.OpenAI(
 USER_CACHE: Dict[str, str] = {}
 ONGOING_GISTS: Dict[str, asyncio.Task] = {}
 CHUNK_SIZE = 5000
+MAX_MESSAGES = 1000
 
 
 async def get_user_display_name(client, user_id: str) -> str:
@@ -54,44 +55,50 @@ async def get_channel_messages(
     client, channel_id: str, oldest_ts: str
 ) -> List[Dict]:
     """Gets messages efficiently using pagination and concurrency."""
-    try:
+
+    messages = []
+    cursor = None
+    while len(messages) < MAX_MESSAGES:
         response = await client.conversations_history(
-            channel=channel_id, oldest=oldest_ts, limit=1000, inclusive=True
+            channel=channel_id,
+            oldest=oldest_ts,
+            inclusive=True,
+            limit=200,
+            cursor=cursor,
+        )
+        messages.extend(response["messages"])
+        cursor = (response.get("response_metadata") or {}).get("next_cursor")
+        if not cursor:
+            break
+    messages.reverse()  # Slack returns newest first
+    threads = [msg for msg in messages if msg.get("thread_ts") == msg["ts"]]
+
+    if threads:
+        tasks = [
+            asyncio.create_task(
+                client.conversations_replies(
+                    channel=channel_id, ts=thread["thread_ts"], limit=1000
+                )
+            )
+            for thread in threads
+        ]
+        thread_responses = await asyncio.gather(
+            *tasks, return_exceptions=True
         )
 
-        messages = list(reversed(response["messages"]))
-        threads = [msg for msg in messages if msg.get("thread_ts")]
-
-        if threads:
-            tasks = [
-                asyncio.create_task(
-                    client.conversations_replies(
-                        channel=channel_id, ts=thread["thread_ts"], limit=1000
-                    )
+        for thread, resp in zip(threads, thread_responses):
+            if not isinstance(resp, Exception):
+                thread_index = messages.index(thread)
+                thread_messages = resp.get("messages", [])
+                seen = {m["ts"] for m in messages}
+                thread_messages = [
+                    msg for msg in thread_messages if msg["ts"] not in seen
+                ]
+                messages[thread_index + 1 : thread_index + 1] = (
+                    thread_messages
                 )
-                for thread in threads
-            ]
-            thread_responses = await asyncio.gather(
-                *tasks, return_exceptions=True
-            )
 
-            for thread, resp in zip(threads, thread_responses):
-                if isinstance(resp, dict):
-                    thread_index = messages.index(thread)
-                    thread_messages = resp.get("messages", [])
-                    thread_messages = [
-                        msg
-                        for msg in thread_messages
-                        if msg["ts"] != thread["ts"]
-                    ]
-                    messages[thread_index + 1 : thread_index + 1] = (
-                        thread_messages
-                    )
-
-        return messages
-    except Exception as e:
-        logger.error(f"Error fetching messages: {e}")
-        return []
+    return messages
 
 
 def chunk_messages(formatted_messages: str) -> List[str]:
