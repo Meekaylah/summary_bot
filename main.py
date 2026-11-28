@@ -198,7 +198,7 @@ def generate_chunk_summary(chunk: str, previous_summary: str = "") -> str:
         return "I am tired! Try again later."
 
 
-async def process_gist(channel_id: str, client):
+async def process_gist(channel_id: str, user_id: str, client):
     try:
         bot_id = (await client.auth_test())["user_id"]
         response = await client.conversations_history(
@@ -218,8 +218,9 @@ async def process_gist(channel_id: str, client):
         messages = [msg for msg in messages if msg.get("user") != bot_id]
 
         if not messages:
-            await client.chat_postMessage(
+            await client.chat_postEphemeral(
                 channel=channel_id,
+                user=user_id,
                 text="Nothing new has happened since my last gist!",
             )
             return
@@ -264,9 +265,10 @@ async def process_gist(channel_id: str, client):
 
     except Exception as e:
         logger.error(f"Gist processing error: {e}")
-        await client.chat_postMessage(
+        await client.chat_postEphemeral(
             channel=channel_id,
-            text="Ahh! There's been an error. Try again please :abidoshaker:",
+            user=user_id,
+            text="Ahh! There's been an error. Try again please",
         )
     finally:
         if channel_id in ONGOING_GISTS:
@@ -296,7 +298,7 @@ async def handle_gist(ack, body, client):
     )
 
     ONGOING_GISTS[channel_id] = asyncio.create_task(
-        process_gist(channel_id, client)
+        process_gist(channel_id, user_id, client)
     )
 
 
